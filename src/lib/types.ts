@@ -105,6 +105,8 @@ export interface CalendarEvent {
   allDay: boolean;
   calendarName?: string;
   color?: string;
+  area?: string; // área da agenda (ver areas.ts)
+  free?: boolean; // marcado como "livre" no Google
   location?: string;
 }
 

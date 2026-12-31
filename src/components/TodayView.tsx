@@ -4,6 +4,7 @@ import { CalendarEvent, ItemStatus, Routine, Task } from '../lib/types';
 import { useBrain } from '../lib/brain';
 import { useCalendarDay } from '../lib/useCalendar';
 import { eventEndTime, eventTime } from '../lib/calendar';
+import { conflictsOf } from '../lib/areas';
 import { addDays, diffDays, formatDayLabel, formatLong, parseDate, todayStr, weekday, WEEKDAYS_SHORT } from '../lib/dates';
 import { isRoutineOn, novenaDays, routineDayNumber, routineStatus, sortTasks, taskOnDay } from '../lib/schedule';
 import { eventKey, useDayMarks } from '../lib/days';
@@ -122,7 +123,7 @@ function StatusNote({ status, extra }: { status: ItemStatus | null; extra?: stri
   );
 }
 
-function EventLine({ ev, date }: { ev: CalendarEvent; date: string }) {
+function EventLine({ ev, date, conflicts }: { ev: CalendarEvent; date: string; conflicts?: string[] }) {
   const { uid, setEventStatus } = useBrain();
   const marks = useDayMarksCtx();
   const status = marks[eventKey(ev.id)] || null;
@@ -146,7 +147,13 @@ function EventLine({ ev, date }: { ev: CalendarEvent; date: string }) {
         <div className="text-xs text-stone-500 mt-0.5 flex flex-wrap gap-x-2">
           {status === 'skip' && <span className="text-rose-600 font-medium">não feito</span>}
           {status === 'cancel' && <span className="text-stone-400 font-medium">cancelado</span>}
-          <span>{ev.calendarName}</span>
+          {ev.area ? (
+            <span className="font-semibold" style={{ color: ev.color }}>
+              {ev.area}
+            </span>
+          ) : (
+            <span>{ev.calendarName}</span>
+          )}
           {ev.location && (
             <span className="inline-flex items-center gap-0.5 truncate max-w-[12rem]">
               <MapPin size={11} />
@@ -154,6 +161,9 @@ function EventLine({ ev, date }: { ev: CalendarEvent; date: string }) {
             </span>
           )}
         </div>
+        {!!conflicts?.length && status !== 'cancel' && (
+          <div className="text-xs text-rose-600 font-medium mt-0.5">Conflito com {conflicts.join(', ')}</div>
+        )}
       </div>
     </div>
   );
@@ -269,6 +279,7 @@ export default function TodayView() {
     return items.sort((a, b) => a.time.localeCompare(b.time));
   }, [cal.events, dayRoutines, dayTasks]);
 
+  const conflicts = conflictsOf(cal.events.filter(e => marks[eventKey(e.id)] !== 'cancel'));
   const allDay = cal.events.filter(e => e.allDay);
   const untimedTasks = dayTasks.filter(t => !t.time);
   const untimedRoutines = dayRoutines.filter(r => !r.time);
@@ -417,7 +428,12 @@ export default function TodayView() {
                   const st = marks[eventKey(e.id)] || null;
                   const set = (x: ItemStatus | null) => setEventStatus(date, e.id, x);
                   return (
-                    <span key={e.id} className="inline-flex items-center gap-2 text-sm pl-1.5 pr-3 py-1 rounded-xl bg-sky-50 text-sky-900">
+                    <span
+                      key={e.id}
+                      title={e.area || e.calendarName}
+                      className="inline-flex items-center gap-2 text-sm pl-1.5 pr-3 py-1 rounded-xl bg-sky-50 text-sky-900 border-l-4"
+                      style={{ borderLeftColor: e.color || '#0284c7' }}
+                    >
                       <StatusButton status={st} tone="sky" size={18} onTap={() => set(st ? null : 'done')} menuTitle={e.title} menu={statusOptions(st, set)} />
                       <span className={st === 'done' || st === 'cancel' ? 'line-through text-sky-900/50' : ''}>{e.title}</span>
                     </span>
@@ -438,7 +454,7 @@ export default function TodayView() {
                     <TimePill time={item.time} end={'end' in item ? item.end : undefined} />
                   </div>
                   <div className="flex-1 min-w-0 -ml-1">
-                    {item.kind === 'event' && <EventLine ev={item.ev} date={date} />}
+                    {item.kind === 'event' && <EventLine ev={item.ev} date={date} conflicts={conflicts[item.ev.id]} />}
                     {item.kind === 'routine' && <RoutineLine r={item.r} date={date} />}
                     {item.kind === 'task' && <TaskRow task={item.t} showDate={false} />}
                   </div>

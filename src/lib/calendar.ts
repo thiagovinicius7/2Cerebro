@@ -1,5 +1,6 @@
 import { CalendarEvent } from './types';
 import { parseDate } from './dates';
+import { areaOf, dedupeEvents } from './areas';
 
 // O acesso do Google vale ~1 hora. Fica só neste aparelho (não vai mais para o banco).
 const TOKEN_KEY = 'sc2_cal_token';
@@ -82,6 +83,7 @@ export const fetchDayEvents = async (token: string, date: string): Promise<Calen
   });
   const results = await Promise.all(
     cals.map(async c => {
+      const area = areaOf(c.name);
       try {
         const data = await api(token, `/calendars/${encodeURIComponent(c.id)}/events?${params}`);
         return (data.items || [])
@@ -94,7 +96,9 @@ export const fetchDayEvents = async (token: string, date: string): Promise<Calen
               end: e.end?.dateTime || e.end?.date,
               allDay: !e.start?.dateTime,
               calendarName: c.name,
-              color: c.color,
+              color: area?.color || c.color,
+              area: area?.name,
+              free: e.transparency === 'transparent',
               location: e.location,
             }),
           );
@@ -104,15 +108,8 @@ export const fetchDayEvents = async (token: string, date: string): Promise<Calen
       }
     }),
   );
-  const events = results.flat();
   // Remove duplicados (mesmo evento em duas agendas)
-  const seen = new Set<string>();
-  const unique = events.filter(e => {
-    const k = `${e.title}|${e.start}`;
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
+  const unique = dedupeEvents(results.flat());
   safeSet(`sc2_cal_${date}`, JSON.stringify({ at: Date.now(), events: unique }));
   return unique;
 };
